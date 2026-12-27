@@ -274,6 +274,7 @@ async def close_deal(message: types.Message):
     streak_text = f"\n🔥 Серия скупа: <b>{streak} дн. подряд</b>" if streak > 0 else ""
     await message.reply(f"✅ Сделка на <b>{usd_val}$</b> закрыта и добавлена в статистику!{streak_text}", parse_mode="HTML")
 
+@dp.message(Command("top"))
 
 @dp.message(F.text.lower().in_({"топ", "топ скупов"}))
 async def top_skupy(message: types.Message):
@@ -301,6 +302,8 @@ async def top_skupy(message: types.Message):
     lines.append("\n🎁 Итоги недели подводим в воскресенье!")
     await message.reply("\n".join(lines), parse_mode="HTML")
 
+
+@dp.message(Command("stat"))
 
 @dp.message(Command("моястата", "стата"))
 @dp.message(F.text.lower().in_({"стата", "моя стата", "/моястата"}))
@@ -332,6 +335,35 @@ async def my_stats(message: types.Message):
         f"🎯 Крупных ордеров (от 200$): <b>{big_orders}/10</b>"
     )
     await message.reply(text, parse_mode="HTML")
+
+
+@dp.message(Command("help"))
+async def help_command(message: types.Message):
+    help_text = (
+        "👑 <b>ELITE | USDT Orders</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n\n"
+
+        "💳 <b>СКУПЫ</b>\n"
+        "• <code>хав 100-300 сбп</code> — регистрация баланса\n"
+        "• <code>скупы</code> — активные балансы\n\n"
+
+        "🧮 <b>КАЛЬКУЛЯТОР</b>\n"
+        "• <code>100/95</code> — расчёт курса\n\n"
+
+        "📑 <b>ОРДЕРА</b>\n"
+        "• <code>100/95 сбп</code> — создать ордер\n"
+        "• <code>ордера</code> — посмотреть активные ордера\n"
+        "• <code>+</code> в ответ на ордер — закрыть сделку\n\n"
+
+        "🏆 <b>СТАТИСТИКА</b>\n"
+        "• /stat — моя статистика\n"
+        "• /top — топ-3 скупов недели\n\n"
+
+        "━━━━━━━━━━━━━━━━━━\n"
+        "Удачной работы! 👑"
+    )
+
+    await message.reply(help_text, parse_mode="HTML")
 
 
 async def main():
