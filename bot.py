@@ -336,7 +336,6 @@ async def my_stats(message: types.Message):
     )
     await message.reply(text, parse_mode="HTML")
 
-
 @dp.message(Command("help"))
 async def help_command(message: types.Message):
     help_text = (
@@ -360,10 +359,105 @@ async def help_command(message: types.Message):
         "• /top — топ-3 скупов недели\n\n"
 
         "━━━━━━━━━━━━━━━━━━\n"
-        "Удачной работы! 👑"
+        "👇 <i>Быстрые действия в один клик:</i>"
     )
 
-    await message.reply(help_text, parse_mode="HTML")
+    kb = types.InlineKeyboardMarkup(inline_keyboard=[
+        [
+            types.InlineKeyboardButton(text="💳 Активные скупы", callback_data="group_skupy"),
+            types.InlineKeyboardButton(text="📑 Активные ордера", callback_data="group_orders")
+        ],
+        [
+            types.InlineKeyboardButton(text="🏆 Топ-3 скупов", callback_data="group_top"),
+            types.InlineKeyboardButton(text="📊 Моя статистика", callback_data="group_stat")
+        ]
+    ])
+
+    await message.answer(help_text, parse_mode="HTML", reply_markup=kb)
+
+@dp.callback_query(F.data.startswith("group_"))
+async def group_help_callbacks(callback: types.CallbackQuery):
+    action = callback.data
+
+    if action == "group_skupy":
+        now = datetime.now().isoformat()
+        cursor.execute("DELETE FROM skupy WHERE expires_at <= ?", (now,))
+        conn.commit()
+        cursor.execute("SELECT username, full_name, amount_text, payment, expires_at FROM skupy ORDER BY max_amount DESC")
+        rows = cursor.fetchall()
+        if not rows:
+            await callback.answer("Сейчас нет активных скупов.", show_alert=True)
+            return
+        lines = ["💳 <b>Активные скупы:</b>\n"]
+        for uname, fname, amt, pay, exp in rows:
+            mins = max(1, int((datetime.fromisoformat(exp) - datetime.now()).total_seconds() // 60))
+            tag = f"@{uname}" if uname else fname
+            lines.append(f"• {tag} — <b>{amt}</b> ({pay}) ⏳ {mins} мин.")
+        await callback.message.answer("\n".join(lines), parse_mode="HTML")
+
+    elif action == "group_orders":
+        cursor.execute("SELECT id, chat_id, message_id, amount, rate, payment FROM orders ORDER BY id DESC LIMIT 15")
+        rows = cursor.fetchall()
+        if not rows:
+            await callback.answer("Сейчас нет активных ордеров.", show_alert=True)
+            return
+        lines = ["📑 <b>Активные ордера:</b>\n"]
+        for oid, cid, mid, amt, rate, pay in rows:
+            clean_cid = str(cid).replace("-100", "")
+            link = f"https://t.me{clean_cid}/{mid}"
+            lines.append(f"• <b>{amt} / {rate}</b> ({pay}) — <a href='{link}'>открыть</a>")
+        await callback.message.answer("\n".join(lines), parse_mode="HTML", disable_web_page_preview=True)
+
+    elif action == "group_top":
+        d7 = (datetime.now() - timedelta(days=7)).isoformat()
+        cursor.execute("""
+            SELECT username, COUNT(*), COALESCE(SUM(amount_usd), 0)
+            FROM deals
+            WHERE role = 'skup' AND created_at >= ?
+            GROUP BY user_id
+            ORDER BY SUM(amount_usd) DESC
+            LIMIT 3
+        """, (d7,))
+        rows = cursor.fetchall()
+        if not rows:
+            await callback.answer("За последние 7 дней сделок у скупов пока нет.", show_alert=True)
+            return
+        medals = ["🥇", "🥈", "🥉"]
+        lines = ["🏆 <b>Топ-3 скупов недели (розыгрыш призов)</b>\n"]
+        for idx, (username, cnt, total_usd) in enumerate(rows):
+            medal = medals[idx] if idx < len(medals) else "•"
+            lines.append(f"{medal} <b>{username}</b> — <b>{round(total_usd, 2)}$</b> ({cnt} орд.)")
+        lines.append("\n🎁 Итоги недели подводим в воскресенье!")
+        await callback.message.answer("\n".join(lines), parse_mode="HTML")
+
+    elif action == "group_stat":
+        uid = callback.from_user.id
+        d7 = (datetime.now() - timedelta(days=7)).isoformat()
+        d30 = (datetime.now() - timedelta(days=30)).isoformat()
+        cursor.execute("SELECT COUNT(*), COALESCE(SUM(amount_usd), 0) FROM deals WHERE user_id = ? AND created_at >= ?", (uid, d7))
+        c7, s7 = cursor.fetchone()
+        avg7 = round(s7 / c7, 2) if c7 else 0
+        cursor.execute("SELECT COUNT(*), COALESCE(SUM(amount_usd), 0) FROM deals WHERE user_id = ? AND created_at >= ?", (uid, d30))
+        c30, s30 = cursor.fetchone()
+        avg30 = round(s30 / c30, 2) if c30 else 0
+        cursor.execute("SELECT COUNT(*) FROM deals WHERE user_id = ? AND amount_usd >= 200", (uid,))
+        big_orders = cursor.fetchone()[0]
+        streak = get_user_streak(uid)
+        rank = "Спринтер" if big_orders < 10 else "Крупняк"
+        uname = f"@{callback.from_user.username}" if callback.from_user.username else callback.from_user.full_name
+        text = (
+            f"📊 <b>Статистика {uname}</b>\n\n"
+            f"🔹 За 7 дней: {c7} орд. • {round(s7, 2)}$ • ср. чек {avg7}$\n"
+            f"🔹 За 30 дней: {c30} орд. • {round(s30, 2)}$ • ср. чек {avg30}$\n"
+            f"🔥 Серия дней подряд: <b>{streak} дн.</b>\n"
+            f"👑 Звание: <b>{rank}</b>\n"
+            f"🎯 Крупных ордеров (от 200$): <b>{big_orders}/10</b>"
+        )
+        await callback.message.answer(text, parse_mode="HTML")
+
+    await callback.answer()
+
+
 
 
 async def main():
