@@ -7,7 +7,9 @@ from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import Command
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 
-TOKEN = "9069721818:AAEJCA6zE8cex2wBPw0azm5Xsd2BPTo7VYc"
+import os
+TOKEN = os.getenv("BOT_TOKEN") or os.getenv("TOKEN")
+
 
 bot = Bot(token=TOKEN)
 dp = Dispatcher()
